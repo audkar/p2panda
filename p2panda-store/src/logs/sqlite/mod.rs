@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use p2panda_core::cbor::encode_cbor;
 use p2panda_core::{Extensions, Hash, LogId, Operation, SeqNum, VerifyingKey};
-use sqlx::{query, query_as};
+use sqlx::{AssertSqlSafe, query, query_as};
 
 use crate::logs::LogStore;
 use crate::logs::sqlite::models::{LogHeightRow, LogMetaRow};
@@ -127,7 +127,8 @@ where
             params
         );
 
-        let mut query = query_as::<_, LogHeightRow>(&query_str).bind(author.to_string());
+        let mut query =
+            query_as::<_, LogHeightRow>(AssertSqlSafe(query_str)).bind(author.to_string());
 
         for log_id in encoded_log_ids {
             query = query.bind(log_id)
@@ -179,7 +180,7 @@ where
             after_operator
         );
 
-        let log_meta: Option<LogMetaRow> = query_as::<_, LogMetaRow>(&query_str)
+        let log_meta: Option<LogMetaRow> = query_as::<_, LogMetaRow>(AssertSqlSafe(query_str))
             .bind(author.to_string())
             .bind(
                 encode_cbor(&log_id)
@@ -231,7 +232,7 @@ where
             after_operator
         );
 
-        let operations = query_as::<_, OperationRow>(&query_str)
+        let operations = query_as::<_, OperationRow>(AssertSqlSafe(query_str))
             .bind(author.to_string())
             .bind(
                 encode_cbor(&log_id)

@@ -8,7 +8,7 @@ use std::time::Duration;
 use p2panda_core::cbor::{decode_cbor, encode_cbor};
 use p2panda_core::{Topic, VerifyingKey};
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_as, query_scalar};
+use sqlx::{AssertSqlSafe, query, query_as, query_scalar};
 
 use crate::address_book::{AddressBookStore, NodeInfo};
 use crate::sqlite::{SqliteError, SqliteStore};
@@ -134,7 +134,7 @@ where
 
         // Remove associated topics for removed nodes.
         self.tx(async |tx| {
-            query(&format!(
+            query(AssertSqlSafe(format!(
                 "
                 DELETE FROM
                     topics2node_infos_v1
@@ -142,7 +142,7 @@ where
                     node_id IN ({})
                 ",
                 in_op_str(&node_ids)
-            ))
+            )))
             .execute(&mut **tx)
             .await
             .map_err(SqliteError::Sqlite)
@@ -274,7 +274,7 @@ where
     async fn selected_node_infos(&self, ids: &[VerifyingKey]) -> Result<Vec<N>, Self::Error> {
         let result = self
             .execute(async |pool| {
-                query_as::<_, (Vec<u8>,)>(&format!(
+                query_as::<_, (Vec<u8>,)>(AssertSqlSafe(format!(
                     "
                     SELECT
                         node_info
@@ -284,7 +284,7 @@ where
                         node_id IN ({})
                     ",
                     in_op_str(ids)
-                ))
+                )))
                 .fetch_all(pool)
                 .await
                 .map_err(SqliteError::Sqlite)
@@ -346,7 +346,7 @@ where
     async fn node_infos_by_topics(&self, topics: &[Topic]) -> Result<Vec<N>, Self::Error> {
         let result = self
             .execute(async |pool| {
-                query_as::<_, (Vec<u8>,)>(&format!(
+                query_as::<_, (Vec<u8>,)>(AssertSqlSafe(format!(
                     "
                     SELECT
                         node_infos_v1.node_info
@@ -361,7 +361,7 @@ where
                         node_infos_v1.node_id
                     ",
                     in_op_str(topics)
-                ))
+                )))
                 .fetch_all(pool)
                 .await
                 .map_err(SqliteError::Sqlite)
