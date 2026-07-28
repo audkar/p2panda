@@ -103,6 +103,16 @@ impl Network {
         self.endpoint.network_id()
     }
 
+    pub async fn network_change(&self) -> Result<(), NetworkError> {
+        self.endpoint.endpoint().await?.network_change().await;
+        Ok(())
+    }
+
+    pub async fn shutdown(&self) -> Result<(), NetworkError> {
+        self.endpoint.endpoint().await?.close().await;
+        Ok(())
+    }
+
     pub async fn insert_bootstrap(
         &self,
         node_id: NodeId,

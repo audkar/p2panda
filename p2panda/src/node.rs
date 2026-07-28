@@ -363,6 +363,21 @@ impl Node {
         self.network.network_id()
     }
 
+    /// Notifies the underlying endpoint that the device's network may have changed.
+    ///
+    /// This is useful on platforms such as Android where automatic network-change detection is
+    /// unavailable or unreliable. The existing endpoint is rebound in place.
+    pub async fn network_change(&self) -> Result<(), NetworkError> {
+        self.network.network_change().await
+    }
+
+    /// Gracefully closes the underlying network endpoint.
+    ///
+    /// Applications should await this before stopping their async runtime.
+    pub async fn shutdown(&self) -> Result<(), NetworkError> {
+        self.network.shutdown().await
+    }
+
     /// Inserts a bootstrap node into the local address book.
     ///
     /// Bootstrap nodes are used as a starting point for the random-walk discovery algorithm to
@@ -439,3 +454,37 @@ pub enum SpawnError {
 #[derive(Error, Debug)]
 #[error("error occurred in internal actor: {0}")]
 pub struct CreateStreamError(pub String);
+
+#[cfg(test)]
+mod tests {
+    use p2panda_core::Topic;
+
+    use super::Node;
+
+    #[tokio::test]
+    async fn network_change_keeps_the_running_endpoint_available() {
+        let node = Node::spawn().await.unwrap();
+        let endpoint = node.network.endpoint.endpoint().await.unwrap();
+
+        node.network_change().await.unwrap();
+
+        assert!(!endpoint.is_closed());
+        let (publisher, _subscription) = node.stream::<String>(Topic::random()).await.unwrap();
+        publisher
+            .publish("still running".to_owned())
+            .await
+            .unwrap()
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn shutdown_closes_the_endpoint() {
+        let node = Node::spawn().await.unwrap();
+        let endpoint = node.network.endpoint.endpoint().await.unwrap();
+
+        node.shutdown().await.unwrap();
+
+        assert!(endpoint.is_closed());
+    }
+}
