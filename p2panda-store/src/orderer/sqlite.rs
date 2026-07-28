@@ -6,7 +6,7 @@ use std::hash::Hash as StdHash;
 use std::str::FromStr;
 
 use p2panda_core::Hash;
-use sqlx::{query, query_as};
+use sqlx::{AssertSqlSafe, query, query_as};
 
 use crate::orderer::OrdererStore;
 #[cfg(any(test, feature = "test_utils"))]
@@ -344,7 +344,7 @@ where
                     .join(",")
             );
 
-            let result: (i64,) = query_as(&sql).fetch_one(&mut **tx).await?;
+            let result: (i64,) = query_as(AssertSqlSafe(sql)).fetch_one(&mut **tx).await?;
             Ok(result.0 as usize == dependencies.len())
         })
         .await
