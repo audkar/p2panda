@@ -9,7 +9,9 @@ use std::task::{Context, Poll};
 
 use futures_util::stream::BoxStream;
 use futures_util::{FutureExt, Stream, StreamExt};
-use p2panda_core::cbor::{DecodeError, EncodeError, decode_cbor, encode_cbor};
+use p2panda_core::cbor::{
+    DecodeError, EncodeError, decode_cbor, decode_cbor_allow_unsorted_maps, encode_cbor,
+};
 use p2panda_core::traits::Digest;
 use p2panda_core::{Hash, Topic, VerifyingKey};
 use p2panda_net::NodeId;
@@ -389,7 +391,7 @@ where
     //
     // TODO: Is this mixing up concerns? We can only handle bytes on our end and let the users do
     // decoding on application layer?
-    let event = match decode_cbor::<M, _>(body.as_bytes()) {
+    let event = match decode_application_message::<M>(body.as_bytes()) {
         Ok(message) => {
             // Do only ack events automatically if processing or decoding did not fail.
             if ack_policy == AckPolicy::Automatic
@@ -415,6 +417,14 @@ where
     };
 
     Some(event)
+}
+
+fn decode_application_message<M>(bytes: &[u8]) -> Result<M, DecodeError>
+where
+    M: for<'de> Deserialize<'de>,
+{
+    decode_cbor(bytes)
+        .or_else(|strict_error| decode_cbor_allow_unsorted_maps(bytes).map_err(|_| strict_error))
 }
 
 /// Process an operation which was just published locally.
@@ -1062,4 +1072,31 @@ pub enum ImportError {
 
     #[error("an error occurred awaiting message from processor: {0}")]
     ReceiveFromProcessor(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::Deserialize;
+
+    use super::decode_application_message;
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct LegacyAssignment {
+        task_id: u8,
+        tag_id: u8,
+        assigned: bool,
+    }
+
+    #[test]
+    fn application_messages_accept_legacy_unsorted_map_keys() {
+        let bytes = b"\xa3\x67task_id\x01\x66tag_id\x02\x68assigned\xf5";
+        assert_eq!(
+            decode_application_message::<LegacyAssignment>(bytes).unwrap(),
+            LegacyAssignment {
+                task_id: 1,
+                tag_id: 2,
+                assigned: true,
+            }
+        );
+    }
 }
