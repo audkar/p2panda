@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
 use futures_util::{Stream, StreamExt, ready};
-use p2panda_core::cbor::{DecodeError, EncodeError, decode_cbor, encode_cbor};
+use p2panda_core::cbor::{DecodeError, EncodeError, decode_cbor_strict, encode_cbor};
 use p2panda_core::identity::Signer;
 use p2panda_core::timestamp::{HybridTimestamp, LamportTimestamp, Timestamp};
 use p2panda_core::{Signature, Topic, VerifyingKey};
@@ -78,7 +78,7 @@ where
             Timestamp,
             LamportTimestamp,
             M,
-        ) = decode_cbor(bytes)?;
+        ) = decode_cbor_strict(bytes)?;
 
         let timestamp = HybridTimestamp::from_parts(timestamp, logical);
 

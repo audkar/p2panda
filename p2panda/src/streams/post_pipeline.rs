@@ -9,7 +9,7 @@ use crate::spaces::types::AuthCapabilities;
 use crate::streams::acked::Acked;
 use crate::streams::stream::{to_group_stream_event, to_space_stream_event, to_system_event};
 use crate::streams::{Event, ForwardEvent, ProcessedOperation, StreamEvent};
-use p2panda_core::cbor::decode_cbor;
+use p2panda_core::cbor::{decode_cbor_allow_unsorted_maps, decode_cbor_strict};
 use p2panda_core::traits::Digest;
 use p2panda_core::{Hash, Topic};
 use p2panda_spaces::GroupId;
@@ -271,7 +271,11 @@ where
 {
     debug!(id = %event.operation.hash(), "processing application message");
 
-    match decode_cbor::<M, _>(body) {
+    // Historical 0.7.0 application maps used Serde field order. Do not inherit the
+    // broader upstream leniency for untrusted application payloads.
+    match decode_cbor_strict::<M, _>(body)
+        .or_else(|strict_error| decode_cbor_allow_unsorted_maps(body).map_err(|_| strict_error))
+    {
         Ok(message) => {
             forward_events.push(ForwardEvent::topic_stream(StreamEvent::Processed {
                 operation: ProcessedOperation {
