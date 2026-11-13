@@ -52,6 +52,24 @@ pub fn decode_cbor_strict<T: for<'a> Deserialize<'a>, R: Read>(
     Ok(cbor_core::Value::deserialized(&value)?)
 }
 
+/// Deserializes legacy application CBOR, relaxing only map-key ordering.
+///
+/// Unlike the upstream lenient decoder, this rejects duplicate keys, indefinite lengths,
+/// and non-shortest numbers. Protocol data must use [`decode_cbor_strict`].
+pub fn decode_cbor_allow_unsorted_maps<T: for<'a> Deserialize<'a>, R: Read>(
+    reader: R,
+) -> Result<T, DecodeError> {
+    let strictness = cbor_core::Strictness {
+        allow_unsorted_map_keys: true,
+        ..cbor_core::Strictness::STRICT
+    };
+    let value = DecodeOptions::default()
+        .strictness(strictness)
+        .read_from(reader)
+        .map_err(|err| DecodeError::Io(Arc::new(err)))?;
+    Ok(cbor_core::Value::deserialized(&value)?)
+}
+
 /// An error occurred during CBOR serialization.
 #[derive(Debug, Error)]
 #[error(transparent)]
@@ -74,7 +92,24 @@ pub enum DecodeError {
 mod tests {
     use cbor_core::{Value, array, map};
 
-    use super::{decode_cbor, decode_cbor_strict};
+    use super::{decode_cbor, decode_cbor_allow_unsorted_maps, decode_cbor_strict};
+
+    #[test]
+    fn compatibility_decoder_only_relaxes_map_key_order() {
+        let bytes = hex::decode("a262626201616102").unwrap();
+        assert!(decode_cbor_strict::<Value, _>(&bytes[..]).is_err());
+        assert_eq!(
+            decode_cbor_allow_unsorted_maps::<Value, _>(&bytes[..]).unwrap(),
+            map! { "a" => 2, "bb" => 1 }
+        );
+        for hex in ["a2616101616102", "bf616101ff", "a161611801"] {
+            let bytes = hex::decode(hex).unwrap();
+            assert!(
+                decode_cbor_allow_unsorted_maps::<Value, _>(&bytes[..]).is_err(),
+                "{hex}"
+            );
+        }
+    }
 
     #[test]
     fn lenient_cbor_decoding() {
