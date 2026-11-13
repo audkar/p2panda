@@ -26,6 +26,18 @@ impl Credentials {
         Self::from_rng(&mut UnwrapErr(SysRng))
     }
 
+    /// Upgrades an existing signing identity with a fresh encryption identity.
+    ///
+    /// Persist the returned credentials before use; recreating them changes the encryption key.
+    pub fn from_signing_key(signing_key: SigningKey) -> Self {
+        let mut bytes = [0; SECRET_KEY_SIZE];
+        UnwrapErr(SysRng).fill_bytes(&mut bytes);
+        Self(Arc::new(Inner {
+            signing_key,
+            identity_secret_key: SecretKey::from_bytes(bytes),
+        }))
+    }
+
     pub fn from_rng<R: Rng>(rng: &mut R) -> Self {
         // TODO: This currently uses test_utils in p2panda-encryption to allow low-level access like
         // this. Ideally we should a) use rand::Rng trait instead of a concrete type in
